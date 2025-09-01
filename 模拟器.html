@@ -1,0 +1,108 @@
+    <!DOCTYPE html><html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>吃豆人 V3 · 附身机制</title>
+  <style>
+    body {
+      margin: 0;
+      background: black;
+      color: white;
+      font-family: sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    #scoreboard {
+      font-size: 18px;
+      padding: 10px;
+    }
+    canvas {
+      border: 3px solid white;
+      background: black;
+    }
+    #joystick {
+      width: 120px;
+      height: 120px;
+      background: rgba(255,255,255,0.05);
+      border-radius: 50%;
+      position: fixed;
+      bottom: 30px;
+      left: 30px;
+      touch-action: none;
+      display: none;
+    }
+    #stick {
+      width: 50px;
+      height: 50px;
+      background: rgba(255,255,255,0.2);
+      border-radius: 50%;
+      position: absolute;
+      left: 35px;
+      top: 35px;
+      pointer-events: none;
+    }
+    #message {
+      font-size: 20px;
+      color: yellow;
+      margin: 10px;
+      height: 30px;
+    }
+    @media (max-width: 768px) {
+      #joystick {
+        display: block;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="scoreboard">分数：<span id="score">0</span></div>
+  <div id="message"></div>
+  <canvas id="game" width="448" height="496"></canvas>
+  <div id="joystick">
+    <div id="stick"></div>
+  </div>
+<script>
+// 地图、状态和全局变量将在此设置
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const TILE = 16;
+const WIDTH = 28;
+const HEIGHT = 31;let map = [ "############################", "#............##............#", "#.####.#####.##.#####.####.#", "#o####.#####.##.#####.####o#", "#.####.#####.##.#####.####.#", "#..........................#", "#.####.##.########.##.####.#", "#.####.##.########.##.####.#", "#......##....##....##......#", "######.##### ## #####.######", "######.##### ## #####.######", "######.##          ##.######", "######.## ######## ##.######", "######.## ######## ##.######", "#............##............#", "#.####.#####.##.#####.####.#", "#.####.#####.##.#####.####.#", "#o..##................##..o#", "###.##.##.########.##.##.###", "###.##.##.########.##.##.###", "#......##....##....##......#", "#.##########.##.##########.#", "#.##########.##.##########.#", "#..........................#", "############################" ];
+
+let score = 0; let dir = null; let pac = { x: 13, y: 17 }; let ghosts = [ { x: 13, y: 11, color: "cyan" }, { x: 14, y: 11, color: "orange" }, { x: 12, y: 11, color: "blue" }, { x: 15, y: 11, color: "purple" }, { x: 13, y: 12, color: "green" }, { x: 14, y: 12, color: "yellow" } ];
+
+let isPossessionMode = false; let possessionTimer = 0; let possessedGhost = null; let gameOver = false;
+
+// 工具函数 function replaceChar(str, index, char) { return str.substring(0, index) + char + str.substring(index + 1); }
+
+function drawMap() { for (let y = 0; y < map.length; y++) { for (let x = 0; x < map[y].length; x++) { const c = map[y][x]; ctx.fillStyle = c === "#" ? "blue" : "black"; ctx.fillRect(x * TILE, y * TILE, TILE, TILE); if (c === "." || c === "o") { ctx.fillStyle = "white"; ctx.beginPath(); ctx.arc(x * TILE + 8, y * TILE + 8, c === "o" ? 4 : 2, 0, 2 * Math.PI); ctx.fill(); } } } }
+
+function drawPac() { if (possessedGhost !== null) return; // 被附身后吃豆人不可见 ctx.fillStyle = "yellow"; ctx.beginPath(); ctx.arc(pac.x * TILE + 8, pac.y * TILE + 8, 6, 0.25 * Math.PI, 1.75 * Math.PI); ctx.lineTo(pac.x * TILE + 8, pac.y * TILE + 8); ctx.fill(); }
+
+function drawGhosts() { ghosts.forEach((g, i) => { ctx.fillStyle = g.color; ctx.beginPath(); ctx.arc(g.x * TILE + 8, g.y * TILE + 8, 6, 0, 2 * Math.PI); ctx.fill(); if (possessedGhost === i) { ctx.strokeStyle = "white"; ctx.lineWidth = 2; ctx.stroke(); } }); }
+
+function canMove(x, y) { return map[y] && map[y][x] !== "#"; }
+
+function moveEntity(entity, dx, dy) { const nx = entity.x + dx; const ny = entity.y + dy; if (canMove(nx, ny)) { entity.x = nx; entity.y = ny; } }
+
+function handleInput() { if (!dir || gameOver) return; const [dx, dy] = dir; const target = possessedGhost !== null ? ghosts[possessedGhost] : pac; moveEntity(target, dx, dy);
+
+if (possessedGhost === null) { const cell = map[pac.y][pac.x]; if (cell === ".") { map[pac.y] = replaceChar(map[pac.y], pac.x, " "); score += 10; } else if (cell === "o") { map[pac.y] = replaceChar(map[pac.y], pac.x, " "); score += 50; isPossessionMode = true; possessionTimer = 600; // 10秒 (60FPS下) document.getElementById("message").innerText = "附身模式启动！10秒倒计时"; } document.getElementById("score").innerText = score; } }
+
+function checkCollisions() { const target = possessedGhost !== null ? ghosts[possessedGhost] : pac; ghosts.forEach((g, i) => { if (g.x === target.x && g.y === target.y) { if (possessedGhost === null) { if (isPossessionMode) { possessedGhost = i; pac.x = -100; pac.y = -100; document.getElementById("message").innerText = "你附身了！控制该鬼魂"; } else { gameOver = true; document.getElementById("message").innerText = "Game Over! 被鬼魂吃掉了..."; } } } }); }
+
+function checkWin() { let dotsLeft = 0; for (let row of map) if (row.includes(".") || row.includes("o")) dotsLeft++; if (dotsLeft === 0 && !gameOver) { gameOver = true; document.getElementById("message").innerText = "恭喜你吃完所有豆子！胜利！"; } }
+
+function gameLoop() { if (gameOver) return; ctx.clearRect(0, 0, canvas.width, canvas.height); drawMap(); drawPac(); drawGhosts(); handleInput(); checkCollisions(); checkWin();
+
+if (isPossessionMode) { possessionTimer--; if (possessionTimer <= 0) { isPossessionMode = false; document.getElementById("message").innerText = "附身模式结束"; } } }
+
+setInterval(gameLoop, 166); // ~60FPS
+
+document.addEventListener("keydown", e => { if (e.key === "ArrowLeft") dir = [-1, 0]; if (e.key === "ArrowRight") dir = [1, 0]; if (e.key === "ArrowUp") dir = [0, -1]; if (e.key === "ArrowDown") dir = [0, 1]; });
+
+// 虚拟摇杆控制 document.getElementById("joystick").addEventListener("touchstart", e => { const stick = document.getElementById("stick"); const origin = { x: e.touches[0].clientX, y: e.touches[0].clientY }; function move(ev) { const dx = ev.touches[0].clientX - origin.x; const dy = ev.touches[0].clientY - origin.y; stick.style.left = ${35 + dx * 0.3}px; stick.style.top = ${35 + dy * 0.3}px; if (Math.abs(dx) > Math.abs(dy)) { dir = dx > 10 ? [1, 0] : dx < -10 ? [-1, 0] : null; } else { dir = dy > 10 ? [0, 1] : dy < -10 ? [0, -1] : null; } } function end() { dir = null; stick.style.left = "35px"; stick.style.top = "35px"; document.getElementById("joystick").removeEventListener("touchmove", move); document.getElementById("joystick").removeEventListener("touchend", end); } document.getElementById("joystick").addEventListener("touchmove", move); document.getElementById("joystick").addEventListener("touchend", end); }); </script>
+
+</body>
+</html>
